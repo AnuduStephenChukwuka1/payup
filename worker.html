@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay Up · Worker</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+<style>body{background:#08080e;color:#f1f5f9;font-family:system-ui,sans-serif}[x-cloak]{display:none!important}</style>
+</head>
+<body class="p-4 md:p-8 max-w-3xl mx-auto" x-data="worker()" x-cloak>
+<div id="boot" style="position:fixed;top:0;left:0;right:0;z-index:99;background:#7f1d1d;color:#fff;font:13px system-ui;padding:10px;text-align:center">Loading… If this stays red, the page could not load its scripts (check your internet) or hit an error.<span id="bootErr"></span></div>
+
+<!-- ========== JOIN SCREEN (shown until connected to a company) ========== -->
+<div x-show="!me" class="space-y-4 mt-6">
+  <div class="text-center">
+    <div class="h-12 w-12 mx-auto rounded-xl bg-gradient-to-tr from-fuchsia-600 to-violet-600 flex items-center justify-center mb-3"><i class="fa-solid fa-bolt text-xl"></i></div>
+    <h1 class="text-2xl font-bold">Pay Up</h1>
+    <p class="text-sm text-slate-400">Scan your boss's QR code, or type the code below, to connect to your company.</p>
+  </div>
+  <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5 space-y-3">
+    <label class="text-xs text-slate-400">Invite code</label>
+    <input x-model="code" maxlength="6" placeholder="e.g. K7M2QX" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-3 text-xl tracking-[0.3em] font-black uppercase text-center focus:outline-none focus:border-purple-500">
+    <p class="text-sm font-bold pt-2">Your details</p>
+    <input x-model="f.name" placeholder="Full name" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+    <input x-model="f.phone" placeholder="Phone number" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+    <input x-model="f.title" placeholder="Job title (e.g. Shop attendant)" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+    <div class="grid grid-cols-2 gap-2">
+      <input x-model="f.bank" placeholder="Bank name" class="bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+      <input x-model="f.acct" placeholder="Account number" class="bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+    </div>
+    <p x-show="err" class="text-xs text-rose-400" x-text="err"></p>
+    <button @click="join()" class="w-full bg-gradient-to-r from-fuchsia-600 to-violet-600 font-bold py-3 rounded-xl">Connect to Company</button>
+    <p class="text-[10px] text-slate-500 text-center">Your boss will see your name, phone, job title, hours and pay. Your personal wallet, investing and betting stay private to you.</p>
+  </div>
+</div>
+
+<!-- ========== WORKER APP ========== -->
+<div x-show="me" class="space-y-5">
+  <div class="flex justify-between items-center">
+    <div>
+      <p class="text-xs text-slate-400">Working at <b class="text-fuchsia-400" x-text="db.company"></b></p>
+      <h1 class="text-xl font-bold" x-text="me ? me.name : ''"></h1>
+    </div>
+    <button @click="leave()" class="text-[10px] text-slate-500 underline">Switch / disconnect</button>
+  </div>
+
+  <div class="flex flex-wrap gap-2 text-xs font-bold">
+    <template x-for="t in tabs" :key="t[0]">
+      <button @click="tab=t[0]" :class="tab===t[0] ? 'bg-gradient-to-r from-fuchsia-600 to-violet-600' : 'bg-[#181824] text-slate-400'" class="px-4 py-2 rounded-xl" x-text="t[1]"></button>
+    </template>
+  </div>
+
+  <!-- MY WORK DAY -->
+  <div x-show="tab==='myday'" class="space-y-4">
+    <div class="bg-gradient-to-br from-[#8a0f4d] via-[#610d3f] to-[#1e072b] rounded-3xl p-6 space-y-3">
+      <div class="flex justify-between text-xs"><span x-text="todayLabel"></span><span class="px-2 py-0.5 rounded-lg border" :class="me && me.onClock ? 'border-emerald-400/40 text-emerald-300' : 'border-white/20 text-slate-300'" x-text="me && me.onClock ? 'On the clock' : 'Off the clock'"></span></div>
+      <p class="text-[10px] uppercase text-slate-300">Earned today</p>
+      <p class="text-4xl font-black" x-text="n(live/3600*(me?me.rate:0))"></p>
+      <p class="text-sm text-slate-300" x-text="dur(live) + ' worked at ' + n(me?me.rate:0) + '/hr'"></p>
+      <button x-show="me && !me.onClock" @click="clockIn()" class="bg-emerald-500 text-slate-950 font-bold px-6 py-3 rounded-xl text-sm"><i class="fa-solid fa-play mr-2"></i>Clock In</button>
+      <button x-show="me && me.onClock" @click="clockOut()" class="bg-rose-500 font-bold px-6 py-3 rounded-xl text-sm"><i class="fa-solid fa-stop mr-2"></i>Clock Out</button>
+    </div>
+
+    <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5 text-sm space-y-2">
+      <h3 class="font-bold">Pay period summary</h3>
+      <div class="flex justify-between"><span class="text-slate-400">Hours</span><span class="font-mono" x-text="hoursPeriod.toFixed(2)"></span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Gross</span><span class="font-mono" x-text="n(hoursPeriod*(me?me.rate:0))"></span></div>
+      <div class="flex justify-between"><span class="text-slate-400">Advance to repay</span><span class="font-mono text-amber-400" x-text="'-'+n(me?me.borrowed:0)"></span></div>
+      <div class="flex justify-between border-t border-slate-800 pt-2"><b>Expected net pay</b><b class="font-mono text-fuchsia-400" x-text="n(Math.max(0,hoursPeriod*(me?me.rate:0)-(me?me.borrowed:0)))"></b></div>
+      <p class="text-[10px] text-slate-500"><i class="fa-solid fa-lock text-fuchsia-400"></i> Every clock entry is time-stamped. Your boss can only change an entry when you dispute it.</p>
+    </div>
+
+    <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5">
+      <h3 class="font-bold mb-2">Time log</h3>
+      <p x-show="me && !me.timeLog.length" class="text-xs text-slate-500">No hours logged this period. Clock in to start.</p>
+      <template x-for="e in (me?me.timeLog:[])" :key="e.id">
+        <div class="flex justify-between items-center text-xs border-b border-slate-800/60 py-2">
+          <span><b x-text="e.date"></b> · <span class="font-mono" x-text="e.in+'–'+e.out"></span></span>
+          <span class="font-mono" x-text="e.hours.toFixed(2)+'h'"></span>
+          <span x-show="e.disputed" class="text-amber-400 text-[10px]">Disputed</span>
+          <button x-show="!e.disputed" @click="dt=e; dn=''; tab='disputes'" class="underline text-slate-400 text-[10px]">Dispute</button>
+        </div>
+      </template>
+    </div>
+
+    <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5 space-y-2">
+      <h3 class="font-bold">Request early pay</h3>
+      <p class="text-xs text-slate-500" x-text="'You can request up to ' + n(maxAdv) + ' (50% of what you have earned so far).'"></p>
+      <input type="number" x-model.number="adv" placeholder="Amount (₦)" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+      <input x-model="reason" placeholder="Reason (e.g. Transport)" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+      <button @click="requestAdv()" class="w-full bg-amber-500/20 border border-amber-500/30 text-amber-400 font-bold py-2.5 rounded-xl text-sm">Send request to boss</button>
+      <p x-show="advMsg" class="text-xs text-emerald-400" x-text="advMsg"></p>
+      <template x-for="r in (me?me.requests:[])" :key="r.id"><p class="text-[11px] text-slate-400" x-text="'Waiting for boss: '+n(r.amount)+' ('+r.reason+')'"></p></template>
+    </div>
+  </div>
+
+  <!-- PAYSLIPS -->
+  <div x-show="tab==='payslips'" class="space-y-3">
+    <p x-show="me && !me.payslips.length" class="text-sm text-slate-500">No payslips yet. They appear here each time your boss pays you.</p>
+    <template x-for="p in (me?me.payslips:[])" :key="p.id">
+      <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4 text-xs space-y-1.5">
+        <div class="flex justify-between"><b class="text-sm" x-text="p.period"></b><span class="text-emerald-400 text-[10px] border border-emerald-500/30 px-2 rounded-full">Paid</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Hours × rate</span><span class="font-mono" x-text="p.hours+' × '+n(p.rate)"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Advance deducted</span><span class="font-mono text-amber-400" x-text="'-'+n(p.deducted)"></span></div>
+        <div class="flex justify-between border-t border-slate-700 pt-1.5"><b>Net paid</b><b class="font-mono text-fuchsia-400" x-text="n(p.net)"></b></div>
+        <p class="text-[10px] text-slate-500" x-text="'Ref '+p.ref+' · '+p.paidOn"></p>
+      </div>
+    </template>
+  </div>
+
+  <!-- DISPUTES -->
+  <div x-show="tab==='disputes'" class="space-y-3">
+    <div x-show="dt" class="bg-[#111118] border border-purple-500/30 rounded-2xl p-4 space-y-2">
+      <p class="font-bold text-sm" x-text="'Dispute: ' + (dt ? dt.date + ' · ' + dt.hours.toFixed(2) + 'h' : '')"></p>
+      <textarea x-model="dn" rows="3" placeholder="What is wrong with these hours?" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2 text-sm"></textarea>
+      <div class="flex gap-2 text-xs"><button @click="sendDispute()" class="bg-fuchsia-600 font-bold px-4 py-2 rounded-xl">Send to boss</button><button @click="dt=null" class="text-slate-400 px-3">Cancel</button></div>
+    </div>
+    <p x-show="me && !me.disputes.length && !dt" class="text-sm text-slate-500">No disputes. Use "Dispute" next to any day in My Work Day if the hours look wrong.</p>
+    <template x-for="d in (me?me.disputes:[])" :key="d.id">
+      <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4 text-xs flex justify-between gap-3">
+        <div><b x-text="d.date+' · '+d.hours.toFixed(2)+'h'"></b><p class="text-slate-400" x-text="d.note"></p><p x-show="d.fixed!==undefined" class="text-emerald-400">Boss corrected to <span x-text="d.fixed"></span> hours</p></div>
+        <span class="text-[10px] h-fit px-2 py-0.5 rounded-full border" :class="d.status==='Pending' ? 'border-amber-500/30 text-amber-400' : 'border-emerald-500/30 text-emerald-400'" x-text="d.status"></span>
+      </div>
+    </template>
+  </div>
+
+  <!-- MY MONEY (private: investing + betting) -->
+  <div x-show="tab==='money'" class="space-y-4">
+    <div class="bg-gradient-to-br from-[#8a0f4d] via-[#610d3f] to-[#1e072b] rounded-3xl p-6">
+      <p class="text-xs text-slate-200">My Wallet <span class="ml-2 text-[10px] bg-white/10 px-2 py-0.5 rounded-full"><i class="fa-solid fa-eye-slash"></i> Private. Your boss cannot see this</span></p>
+      <p class="text-4xl font-black mt-2" x-text="n(wallet)"></p>
+      <p class="text-[11px] text-slate-300 mt-1">Includes salary paid to you through Pay Up.</p>
+    </div>
+    <template x-for="g in links" :key="g.t">
+      <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5">
+        <h3 class="font-bold" x-text="g.t"></h3><p class="text-xs text-slate-500 mb-3" x-text="g.note"></p>
+        <div class="grid grid-cols-2 gap-2">
+          <template x-for="l in g.l" :key="l[0]">
+            <a :href="l[1]" target="_blank" rel="noopener noreferrer" class="bg-[#181824] hover:border-purple-500/40 border border-slate-800 rounded-2xl p-3 text-center text-sm font-bold"><i class="fa-solid text-fuchsia-400 mr-1" :class="l[2]"></i><span x-text="l[0]"></span></a>
+          </template>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+
+<div x-show="msg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#1e1435] border border-purple-500/40 text-sm px-5 py-3 rounded-2xl" x-text="msg"></div>
+
+<script>
+const KEY = 'payup_db';
+const loadDB = () => {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.workers) return d; } catch (e) {}
+  return { company: 'Adewale Stores', vault: 1500000, invites: [], workers: [] };
+};
+function worker() { return {
+  db: loadDB(), now: Date.now(), meId: sessionStorage.getItem('payup_me'), tab: 'myday', msg: '', t: null,
+  code: (new URLSearchParams(location.search).get('join') || '').toUpperCase(),
+  f: { name: '', phone: '', title: '', bank: '', acct: '' }, err: '',
+  adv: null, reason: '', advMsg: '', dt: null, dn: '',
+  tabs: [['myday', 'My Work Day'], ['payslips', 'Payslips'], ['disputes', 'Disputes'], ['money', 'My Money']],
+  todayLabel: new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'short' }),
+  links: [
+    { t: 'Investing', note: 'Opens the official site in a new tab.', l: [['Risevest', 'https://risevest.com/', 'fa-seedling'], ['Bamboo', 'https://bamboo.com.ng/', 'fa-chart-line'], ['Cowrywise', 'https://cowrywise.com/', 'fa-coins'], ['PiggyVest', 'https://www.piggyvest.com/', 'fa-piggy-bank']] },
+    { t: 'Sports Betting', note: '18+ only. Bet responsibly.', l: [['SportyBet', 'https://www.sportybet.com/ng/', 'fa-futbol'], ['1XBET', 'https://1xbet.ng/', 'fa-trophy'], ['Bet9ja', 'https://www.bet9ja.com/', 'fa-dice'], ['BetKing', 'https://www.betking.com/', 'fa-crown']] }
+  ],
+  init() {
+    addEventListener('storage', e => { if (e.key === KEY) this.db = loadDB(); });
+    setInterval(() => this.now = Date.now(), 1000);
+  },
+  act(fn) { const d = loadDB(); fn(d); localStorage.setItem(KEY, JSON.stringify(d)); this.db = d; },
+  toast(m) { this.msg = m; clearTimeout(this.t); this.t = setTimeout(() => this.msg = '', 3500); },
+  n(a) { return '₦' + Number(a || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 }); },
+  dur(s) { s = Math.floor(s); return Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm ' + String(s % 60).padStart(2, '0') + 's'; },
+  get me() { return this.db.workers.find(w => w.id === this.meId); },
+  get live() { return this.me && this.me.onClock ? (this.now - this.me.clockStart) / 1000 : 0; },
+  get hoursPeriod() { return this.me ? this.me.hours + this.live / 3600 : 0; },
+  get maxAdv() { return this.me ? Math.floor(Math.max(0, 0.5 * this.me.hours * this.me.rate - this.me.borrowed)) : 0; },
+  get wallet() { return 25000 + (this.me ? this.me.payslips.reduce((s, p) => s + p.net, 0) : 0); },
+
+  // ----- Join company with one-time code -----
+  join() {
+    const c = this.code.trim().toUpperCase(), f = this.f, id = 'w' + Date.now();
+    if (!c) return this.err = 'Enter the invite code from your boss.';
+    if (!f.name.trim() || !f.phone.trim() || !f.title.trim()) return this.err = 'Fill in your name, phone and job title.';
+    let ok = false;
+    this.act(d => {
+      const i = d.invites.find(x => x.code === c);
+      if (!i || i.used || i.expires < Date.now()) return;
+      i.used = true; ok = true;
+      d.workers.push({ id, name: f.name.trim(), phone: f.phone.trim(), title: f.title.trim(), bank: f.bank.trim(), acct: f.acct.trim(), rate: 3000, hours: 0, borrowed: 0, onClock: false, clockStart: null, joined: new Date().toLocaleDateString('en-NG'), timeLog: [], payslips: [], requests: [], disputes: [] });
+    });
+    if (!ok) return this.err = 'Invalid, already used, or expired code. Ask your boss for a new QR.';
+    sessionStorage.setItem('payup_me', id); this.meId = id; this.err = ''; this.tab = 'myday';
+  },
+  leave() { sessionStorage.removeItem('payup_me'); this.meId = null; this.code = ''; },
+
+  // ----- Work day -----
+  clockIn() { this.act(d => { const w = d.workers.find(x => x.id === this.meId); w.onClock = true; w.clockStart = Date.now(); }); },
+  clockOut() {
+    const m = this.me; if (!m || !m.onClock) return;
+    const s = m.clockStart, e = Date.now(), h = Math.round((e - s) / 36000) / 100, t = x => new Date(x).toTimeString().slice(0, 5);
+    this.act(d => {
+      const w = d.workers.find(x => x.id === this.meId);
+      w.onClock = false; w.clockStart = null; w.hours = Math.round((w.hours + h) * 100) / 100;
+      w.timeLog.push({ id: 'e' + e, date: new Date(e).toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }), in: t(s), out: t(e), hours: h, disputed: false });
+    });
+  },
+  requestAdv() {
+    const a = Number(this.adv);
+    if (!a || a <= 0) return this.advMsg = 'Enter a valid amount.';
+    if (a > this.maxAdv) return this.advMsg = 'Above your limit of ' + this.n(this.maxAdv) + '.';
+    this.act(d => d.workers.find(x => x.id === this.meId).requests.push({ id: Date.now(), amount: a, reason: this.reason || 'Early pay' }));
+    this.advMsg = 'Sent. Your boss will see it in the Boss Portal.'; this.adv = null; this.reason = '';
+  },
+  sendDispute() {
+    if (!this.dt || !this.dn.trim()) return;
+    const e = this.dt, note = this.dn.trim();
+    this.act(d => {
+      const w = d.workers.find(x => x.id === this.meId), en = w.timeLog.find(x => x.id === e.id);
+      if (en) en.disputed = true;
+      w.disputes.push({ id: Date.now(), entryId: e.id, date: e.date, hours: e.hours, note, status: 'Pending' });
+    });
+    this.dt = null; this.dn = ''; this.toast('Dispute sent to your boss');
+  }
+}; }
+</script>
+
+<script>
+addEventListener('error',function(e){var b=document.getElementById('bootErr');if(b)b.textContent=' Error: '+e.message});
+document.addEventListener('alpine:initialized',function(){var b=document.getElementById('boot');if(b)b.remove()});
+addEventListener('load',function(){if(!window.Alpine){var s=document.createElement('script');s.src='https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js';document.head.appendChild(s)}});
+</script>
+</body>
+</html>
