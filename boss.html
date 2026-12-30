@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay Up · Boss</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+<style>body{background:#08080e;color:#f1f5f9;font-family:system-ui,sans-serif}[x-cloak]{display:none!important}</style>
+</head>
+<body class="p-4 md:p-8" x-data="boss()" x-cloak>
+<div id="boot" style="position:fixed;top:0;left:0;right:0;z-index:99;background:#7f1d1d;color:#fff;font:13px system-ui;padding:10px;text-align:center">Loading… If this stays red, the page could not load its scripts (check your internet) or hit an error.<span id="bootErr"></span></div>
+
+<!-- HEADER -->
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+  <div class="flex items-center gap-3">
+    <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-fuchsia-600 to-violet-600 flex items-center justify-center"><i class="fa-solid fa-bolt"></i></div>
+    <div>
+      <p class="text-xs text-slate-400">Pay Up · Boss Portal</p>
+      <input x-model="db.company" @change="act(d=>d.company=db.company)" class="bg-transparent text-xl font-bold text-white focus:outline-none border-b border-transparent focus:border-purple-500">
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-2 text-xs font-bold">
+    <button @click="invite()" class="bg-gradient-to-r from-fuchsia-600 to-violet-600 px-4 py-2 rounded-xl"><i class="fa-solid fa-qrcode mr-1"></i>Invite Worker (QR)</button>
+    <button @click="fundOpen=true" class="bg-[#181824] border border-slate-700 px-4 py-2 rounded-xl">Fund Vault</button>
+    <button @click="payAll()" class="bg-emerald-500 text-slate-950 px-4 py-2 rounded-xl">Pay All Pending</button>
+    <button @click="reset()" class="text-slate-500 px-2">Reset demo</button>
+  </div>
+</div>
+
+<!-- STATS -->
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+  <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4"><p class="text-[10px] uppercase text-slate-400">Workers</p><p class="text-xl font-black" x-text="db.workers.length"></p></div>
+  <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4"><p class="text-[10px] uppercase text-slate-400">On the clock now</p><p class="text-xl font-black text-emerald-400" x-text="onClock"></p></div>
+  <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4"><p class="text-[10px] uppercase text-slate-400">Company vault</p><p class="text-xl font-black text-fuchsia-400" x-text="n(db.vault)"></p></div>
+  <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4"><p class="text-[10px] uppercase text-slate-400">Pending payroll</p><p class="text-xl font-black text-rose-400" x-text="n(pendingTotal)"></p></div>
+  <div class="bg-[#111118] border border-slate-800 rounded-2xl p-4"><p class="text-[10px] uppercase text-slate-400">Total paid out</p><p class="text-xl font-black text-emerald-400" x-text="n(paidTotal)"></p></div>
+</div>
+
+<!-- ROSTER -->
+<div class="bg-[#111118] border border-slate-800 rounded-3xl p-5 mb-6">
+  <h2 class="font-bold">My Workers</h2>
+  <p class="text-xs text-slate-500 mb-3">Workers appear here after they scan your QR and fill in their details. You only see work information, never their personal wallet, investing or betting.</p>
+  <p x-show="!db.workers.length" class="text-sm text-slate-500 py-6 text-center">No workers yet. Tap "Invite Worker (QR)" to add your first one.</p>
+  <div class="overflow-x-auto" x-show="db.workers.length">
+    <table class="w-full text-left text-xs">
+      <thead><tr class="border-b border-slate-800 text-slate-400 uppercase">
+        <th class="pb-2">Worker</th><th class="pb-2">Role</th><th class="pb-2 text-right">Hours</th><th class="pb-2 text-right">Rate/hr</th><th class="pb-2 text-right">Advance</th><th class="pb-2 text-right">Net pay</th><th class="pb-2 text-center">Status</th><th class="pb-2 text-right">Action</th>
+      </tr></thead>
+      <template x-for="w in db.workers" :key="w.id">
+        <tbody class="border-b border-slate-800/60">
+          <tr class="cursor-pointer hover:bg-slate-900/40" @click="open = open===w.id ? null : w.id">
+            <td class="py-3 font-bold"><span class="inline-block h-2 w-2 rounded-full mr-2" :class="w.onClock ? 'bg-emerald-400' : 'bg-slate-600'"></span><span x-text="w.name"></span></td>
+            <td class="py-3 text-slate-400" x-text="w.title"></td>
+            <td class="py-3 text-right font-mono" x-text="w.hours.toFixed(2)"></td>
+            <td class="py-3 text-right" @click.stop><input type="number" :value="w.rate" @change="setRate(w.id,$event.target.value)" class="w-20 bg-[#181824] border border-slate-700 rounded px-2 py-1 text-right font-mono"></td>
+            <td class="py-3 text-right font-mono text-amber-400" x-text="n(w.borrowed)"></td>
+            <td class="py-3 text-right font-mono font-bold text-fuchsia-400" x-text="n(net(w))"></td>
+            <td class="py-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] border" :class="w.hours>0 ? 'border-amber-500/30 text-amber-400' : 'border-emerald-500/30 text-emerald-400'" x-text="w.onClock ? 'Working' : (w.hours>0 ? 'Pending' : 'Settled')"></span></td>
+            <td class="py-3 text-right" @click.stop><button x-show="w.hours>0" @click="pay(w.id)" class="bg-fuchsia-600 px-3 py-1 rounded text-[10px] font-bold">Pay Now</button></td>
+          </tr>
+          <tr x-show="open===w.id"><td colspan="8" class="pb-4 pt-1">
+            <div class="bg-[#181824] rounded-2xl p-4 grid md:grid-cols-2 gap-4 text-xs">
+              <div class="space-y-1">
+                <p class="font-bold text-sm mb-1">Worker details</p>
+                <p><span class="text-slate-500">Phone:</span> <span x-text="w.phone"></span></p>
+                <p><span class="text-slate-500">Job title:</span> <span x-text="w.title"></span></p>
+                <p><span class="text-slate-500">Bank:</span> <span x-text="(w.bank||'—') + ' · ' + (w.acct||'—')"></span></p>
+                <p><span class="text-slate-500">Joined:</span> <span x-text="w.joined"></span></p>
+                <p><span class="text-slate-500">Payslips issued:</span> <span x-text="w.payslips.length"></span></p>
+              </div>
+              <div>
+                <p class="font-bold text-sm mb-1">Time log (locked)</p>
+                <p x-show="!w.timeLog.length" class="text-slate-500">No hours logged this period.</p>
+                <template x-for="e in w.timeLog" :key="e.id">
+                  <p class="font-mono"><span x-text="e.date"></span> · <span x-text="e.in"></span>–<span x-text="e.out"></span> · <span x-text="e.hours.toFixed(2)"></span>h <span x-show="e.disputed" class="text-amber-400">(disputed)</span></p>
+                </template>
+              </div>
+            </div>
+          </td></tr>
+        </tbody>
+      </template>
+    </table>
+  </div>
+</div>
+
+<div class="grid lg:grid-cols-2 gap-6">
+  <!-- ADVANCE REQUESTS -->
+  <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5">
+    <h2 class="font-bold mb-3">Early Pay Requests</h2>
+    <p x-show="!requests.length" class="text-xs text-slate-500">No requests.</p>
+    <template x-for="r in requests" :key="r.id">
+      <div class="bg-[#181824] rounded-2xl p-3 mb-2 flex justify-between items-center gap-3">
+        <div><p class="text-sm font-bold" x-text="r.name"></p><p class="text-[11px] text-slate-500" x-text="r.reason"></p></div>
+        <div class="text-right">
+          <p class="font-mono text-amber-400 text-sm" x-text="n(r.amount)"></p>
+          <button @click="decline(r)" class="text-slate-400 text-[10px] mr-2">Decline</button>
+          <button @click="approve(r)" class="bg-amber-500/20 border border-amber-500/30 text-amber-400 text-[10px] font-bold px-3 py-1 rounded">Approve</button>
+        </div>
+      </div>
+    </template>
+  </div>
+  <!-- DISPUTES -->
+  <div class="bg-[#111118] border border-slate-800 rounded-3xl p-5">
+    <h2 class="font-bold mb-3">Hour Disputes</h2>
+    <p x-show="!disputes.length" class="text-xs text-slate-500">No open disputes.</p>
+    <template x-for="x in disputes" :key="x.id">
+      <div class="bg-[#181824] rounded-2xl p-3 mb-2 text-xs space-y-2">
+        <p><b x-text="x.name"></b> · <span x-text="x.date"></span> · logged <span x-text="x.hours.toFixed(2)"></span>h</p>
+        <p class="text-slate-400" x-text="x.note"></p>
+        <div class="flex items-center gap-2">
+          <span class="text-slate-500">Correct hours:</span>
+          <input type="number" step="0.25" x-model.number="fixes[x.id]" :placeholder="x.hours" class="w-20 bg-[#0c0c14] border border-slate-700 rounded px-2 py-1 font-mono">
+          <button @click="resolve(x)" class="bg-fuchsia-600 px-3 py-1 rounded font-bold">Resolve</button>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+
+<!-- INVITE MODAL -->
+<div x-show="inviteOpen" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="bg-[#111118] border border-slate-800 rounded-3xl p-6 w-full max-w-sm text-center space-y-3">
+    <h3 class="font-bold text-lg">Scan to join <span x-text="db.company"></span></h3>
+    <div class="flex justify-center"><div id="qr" class="bg-white p-3 rounded-2xl"></div></div>
+    <p class="text-xs text-slate-400">Or enter this code in the Worker app:</p>
+    <p class="text-3xl font-black tracking-[0.3em] text-fuchsia-400" x-text="code"></p>
+    <p class="text-xs" :class="inv && inv.used ? 'text-emerald-400' : 'text-amber-400'" x-text="invText"></p>
+    <p class="text-[10px] text-slate-500 break-all" x-text="url"></p>
+    <button @click="inviteOpen=false" class="w-full bg-[#181824] border border-slate-700 py-2 rounded-xl text-sm font-bold">Close</button>
+  </div>
+</div>
+
+<!-- FUND MODAL -->
+<div x-show="fundOpen" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="bg-[#111118] border border-slate-800 rounded-3xl p-6 w-full max-w-sm space-y-3">
+    <h3 class="font-bold">Fund Company Vault</h3>
+    <input type="number" x-model.number="fund" class="w-full bg-[#181824] border border-slate-700 rounded-xl px-3 py-2">
+    <div class="flex justify-end gap-2 text-sm">
+      <button @click="fundOpen=false" class="text-slate-400 px-3">Cancel</button>
+      <button @click="addFunds()" class="bg-fuchsia-600 font-bold px-4 py-2 rounded-xl">Add</button>
+    </div>
+  </div>
+</div>
+
+<div x-show="msg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#1e1435] border border-purple-500/40 text-sm px-5 py-3 rounded-2xl" x-text="msg"></div>
+
+<script>
+const KEY = 'payup_db';
+const loadDB = () => {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.workers) return d; } catch (e) {}
+  return { company: 'Adewale Stores', vault: 1500000, invites: [], workers: [] };
+};
+function boss() { return {
+  db: loadDB(), now: Date.now(), open: null, inviteOpen: false, code: '', fundOpen: false, fund: 500000, fixes: {}, msg: '', t: null,
+  init() {
+    addEventListener('storage', e => { if (e.key === KEY) this.db = loadDB(); });
+    setInterval(() => this.now = Date.now(), 1000);
+  },
+  act(fn) { const d = loadDB(); fn(d); localStorage.setItem(KEY, JSON.stringify(d)); this.db = d; },
+  toast(m) { this.msg = m; clearTimeout(this.t); this.t = setTimeout(() => this.msg = '', 3500); },
+  n(a) { return '₦' + Number(a || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 }); },
+  net(w) { return Math.max(0, w.hours * w.rate - w.borrowed); },
+  get pending() { return this.db.workers.filter(w => w.hours > 0); },
+  get pendingTotal() { return this.pending.reduce((s, w) => s + this.net(w), 0); },
+  get onClock() { return this.db.workers.filter(w => w.onClock).length; },
+  get paidTotal() { return this.db.workers.reduce((s, w) => s + w.payslips.reduce((a, p) => a + p.net, 0), 0); },
+  get requests() { return this.db.workers.flatMap(w => w.requests.map(r => ({ ...r, wid: w.id, name: w.name }))); },
+  get disputes() { return this.db.workers.flatMap(w => w.disputes.filter(d => d.status === 'Pending').map(d => ({ ...d, wid: w.id, name: w.name }))); },
+
+  // ----- QR invite (one-time, 15 minutes) -----
+  invite() {
+    const c = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    this.act(d => d.invites.push({ code: c, expires: Date.now() + 15 * 60000, used: false }));
+    this.code = c; this.inviteOpen = true;
+    this.$nextTick(() => { const el = document.getElementById('qr'); el.innerHTML = ''; new QRCode(el, { text: this.url, width: 176, height: 176 }); });
+  },
+  get url() { return new URL('worker.html?join=' + this.code, location.href).href; },
+  get inv() { return this.db.invites.find(i => i.code === this.code); },
+  get invText() {
+    const i = this.inv; if (!i) return '';
+    if (i.used) return '✅ Used. Worker connected.';
+    const s = Math.floor((i.expires - this.now) / 1000);
+    if (s <= 0) return '⛔ Expired. Create a new one.';
+    return 'Valid for ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' · one use only';
+  },
+
+  // ----- Payroll -----
+  settle(d, w) {
+    const g = w.hours * w.rate, ded = Math.min(w.borrowed, g), net = g - ded;
+    d.vault -= net;
+    w.payslips.unshift({ id: Date.now() + Math.random(), period: new Date().toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }), hours: Math.round(w.hours * 100) / 100, rate: w.rate, deducted: ded, net, ref: 'PU-' + Math.random().toString(36).slice(2, 8).toUpperCase(), paidOn: new Date().toLocaleDateString('en-NG') });
+    w.borrowed -= ded; w.hours = 0; w.timeLog = [];
+  },
+  pay(id) {
+    const w0 = this.db.workers.find(x => x.id === id); if (!w0 || w0.hours <= 0) return;
+    const net = this.net(w0);
+    if (this.db.vault < net) return this.toast('⚠️ Not enough in the vault');
+    this.act(d => this.settle(d, d.workers.find(x => x.id === id)));
+    this.toast('✅ Paid ' + this.n(net) + ' to ' + w0.name);
+  },
+  payAll() {
+    if (!this.pending.length) return this.toast('Nothing to pay');
+    const need = this.pendingTotal;
+    if (this.db.vault < need) return this.toast('⚠️ Vault is short by ' + this.n(need - this.db.vault));
+    this.act(d => d.workers.filter(w => w.hours > 0).forEach(w => this.settle(d, w)));
+    this.toast('🎉 Paid ' + this.n(need) + ' to ' + this.pending.length + ' workers');
+  },
+  setRate(id, v) { this.act(d => { d.workers.find(w => w.id === id).rate = Number(v) || 0; }); },
+  addFunds() { const a = Number(this.fund); if (a > 0) { this.act(d => d.vault += a); this.toast('💰 Added ' + this.n(a)); } this.fundOpen = false; },
+
+  // ----- Advances & disputes -----
+  approve(r) {
+    if (this.db.vault < r.amount) return this.toast('⚠️ Not enough in the vault');
+    this.act(d => { const w = d.workers.find(x => x.id === r.wid); d.vault -= r.amount; w.borrowed += r.amount; w.requests = w.requests.filter(q => q.id !== r.id); });
+    this.toast('Approved ' + this.n(r.amount));
+  },
+  decline(r) { this.act(d => { const w = d.workers.find(x => x.id === r.wid); w.requests = w.requests.filter(q => q.id !== r.id); }); },
+  resolve(x) {
+    const f = this.fixes[x.id]; const h = (f === undefined || f === '' || f === null) ? x.hours : Number(f);
+    this.act(d => {
+      const w = d.workers.find(a => a.id === x.wid), dd = w.disputes.find(a => a.id === x.id), e = w.timeLog.find(a => a.id === dd.entryId);
+      if (e) { w.hours = Math.max(0, Math.round((w.hours + h - e.hours) * 100) / 100); e.hours = h; e.disputed = false; }
+      dd.status = 'Resolved'; dd.fixed = h;
+    });
+    this.toast('Dispute resolved at ' + h + ' hours');
+  },
+  reset() { localStorage.removeItem(KEY); this.db = loadDB(); }
+}; }
+</script>
+
+<script>
+addEventListener('error',function(e){var b=document.getElementById('bootErr');if(b)b.textContent=' Error: '+e.message});
+document.addEventListener('alpine:initialized',function(){var b=document.getElementById('boot');if(b)b.remove()});
+addEventListener('load',function(){if(!window.Alpine){var s=document.createElement('script');s.src='https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js';document.head.appendChild(s)}});
+</script>
+</body>
+</html>
